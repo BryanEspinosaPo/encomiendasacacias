@@ -232,6 +232,26 @@ td.r,th.r{text-align:right}
 .pre-sum dt{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
 .pre-sum dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .kcard.pre{border-style:dashed}
+.paychip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 8px;width:fit-content}
+.paychip.ok{background:var(--ok-bg);color:var(--ok)}
+.paychip.due{background:var(--warn-bg);color:var(--warn)}
+.ac-wrap{position:relative}
+.ac-list{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(11,58,120,.18);z-index:30;max-height:280px;overflow-y:auto;display:flex;flex-direction:column;padding:4px}
+.ac-list button{all:unset;cursor:pointer;padding:8px 10px;border-radius:8px;display:flex;flex-direction:column;gap:1px;text-transform:none;letter-spacing:0}
+.ac-list button:hover,.ac-list button:focus{background:var(--surface-2);outline:none}
+.ac-list b{font-size:14px;color:var(--fg)}
+.ac-list small{font-size:12px;color:var(--muted);font-weight:500}
+.pre-list{display:flex;flex-direction:column;gap:8px}
+.pre-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;border:1px dashed var(--line);border-radius:10px;padding:10px 12px;background:var(--surface)}
+.pre-row .g{font-family:var(--f-display);font-weight:600;color:var(--brand)}
+.pre-row .who{font-weight:700;min-width:0;overflow-wrap:anywhere}
+.hist-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.hist-sum div{background:var(--surface-2);border-radius:10px;padding:10px 12px}
+.hist-sum b{display:block;font-family:var(--f-display);font-size:20px}
+.hist td.desc{white-space:normal;min-width:180px}
+.sheet.wide{max-width:900px}
+.metodos{display:flex;flex-direction:column;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.metodos .r{display:flex;justify-content:space-between;gap:10px;font-size:14px}
 .steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
 @media (prefers-reduced-motion:no-preference){.card,.kpi{transition:border-color .15s}}
 </style>
@@ -285,13 +305,17 @@ td.r,th.r{text-align:right}
     <div class="kpis4" id="kpis"></div>
     <div class="row">
       <input type="search" id="dashSearch" placeholder="Buscar por cliente, celular o guía" style="max-width:420px">
-      <span class="muted small">Los servicios de días anteriores sin entregar aparecen en rojo.</span>
+      <span class="muted small">Los pendientes de días anteriores aparecen en rojo. Los entregados y cancelados se ocultan al terminar el día; consúltalos en <b>Clientes → Historial</b> o en el <b>Reporte diario</b>.</span>
     </div>
     <div id="board" class="board"></div>
   </section>
 
   <!-- NUEVO -->
   <section id="v-nuevo" hidden>
+    <div class="panel pad" id="prePanel" hidden style="margin-bottom:16px">
+      <div class="section-t"><h2>Pre-registros por completar</h2><span class="cnt muted small" id="preCount"></span></div>
+      <div class="pre-list" id="preList"></div>
+    </div>
     <form id="form" class="panel pad" style="display:flex;flex-direction:column;gap:22px" autocomplete="off">
       <div>
         <div class="section-t"><h2>Pre-registro del recorrido</h2><span class="muted small">Primero se registra la ruta, el cliente y las direcciones. Los productos y el valor se agregan al completar la orden.</span></div>
@@ -308,7 +332,7 @@ td.r,th.r{text-align:right}
         <div class="section-t"><h2>Cliente (remitente)</h2><span class="muted small">Escribe el celular: si el cliente ya existe se llenan sus datos.</span></div>
         <div class="grid g3">
           <label class="f">Celular<input id="fCel" inputmode="tel" required maxlength="15" placeholder="3001234567" list="celList"></label>
-          <label class="f">Nombre del cliente<input id="fNom" required maxlength="25" placeholder="Máx. 25 caracteres"></label>
+          <label class="f ac-wrap">Nombre del cliente<input id="fNom" required maxlength="25" placeholder="Escribe para buscar o crear" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="acList" aria-expanded="false"><div class="ac-list" id="acList" role="listbox" hidden></div></label>
           <label class="f">C.C.<input id="fCC" inputmode="numeric" required maxlength="12" placeholder="Solo números"></label>
         </div>
         <datalist id="celList"></datalist>
@@ -341,6 +365,13 @@ td.r,th.r{text-align:right}
         <div class="section-t"><h2>Productos</h2><span class="spacer"></span><button type="button" class="btn sm" id="addItem">+ Agregar producto</button></div>
         <div class="items-f" id="items"></div>
       </div>
+      <div>
+        <div class="section-t"><h2>Pago</h2></div>
+        <div class="grid g3">
+          <label class="f">Método de pago<select id="fMetodo" required><option value="">Selecciona…</option></select></label>
+          <div class="checks" style="align-items:flex-end;padding-bottom:10px"><label><input type="checkbox" id="fPagado"> El cliente ya pagó</label></div>
+        </div>
+      </div>
       <div class="terms-box">
         <input type="checkbox" id="fTerminos" required>
         <label for="fTerminos" class="small"><b>El cliente acepta los términos y condiciones</b> del servicio de envíos. <button type="button" class="btn sm ghost" id="verTerminos" style="padding:2px 8px">Ver condiciones</button></label>
@@ -356,7 +387,7 @@ td.r,th.r{text-align:right}
 
   <!-- CLIENTES -->
   <section id="v-clientes" hidden style="flex-direction:column;gap:14px">
-    <div class="row"><h1 style="font-size:26px">Clientes</h1><span class="spacer"></span><input type="search" id="cliSearch" placeholder="Buscar cliente" style="max-width:300px"></div>
+    <div class="row"><h1 style="font-size:26px">Clientes</h1><span class="spacer"></span><input type="search" id="cliSearch" placeholder="Buscar por nombre, celular o C.C." style="max-width:300px"></div>
     <div class="panel tbl-wrap" id="cliTable"></div>
   </section>
 
@@ -428,6 +459,8 @@ const ESTADOS = [
   {k:"entregado", t:"Entregado", c:"var(--ok)"},
   {k:"cancelado", t:"Cancelado", c:"var(--idle)"}
 ];
+const METODOS_PAGO = ["Efectivo","Nequi","Daviplata","Transferencia","Tarjeta","Contraentrega"];
+const pagoTxt = s => s.metodoPago ? `${s.metodoPago} · ${s.pagado?"Pagado":"Por cobrar"}` : (s.pagado ? "Pagado" : "Por cobrar");
 const TERMINOS = {
   titulo: "Términos y condiciones para prestación de servicios de envíos",
   puntos: [
@@ -563,12 +596,47 @@ document.addEventListener("click", e=>{ const g=e.target.closest("[data-goto]");
 /* ---------------- Tablero ---------------- */
 const FIN = ["entregado","cancelado"];
 function isLate(s){ return !FIN.includes(s.estado) && s.fecha < today(); }
-function renderAll(){ renderDash(); renderClientes(); renderReporte(); }
+function renderAll(){ renderDash(); renderClientes(); renderReporte(); renderPreList(); }
+function renderPreList(){
+  const list = state.servicios.filter(s=>s.estado==="pre_registro").sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.num-b.num);
+  $("#prePanel").hidden = !list.length;
+  $("#preCount").textContent = list.length ? `(${list.length})` : "";
+  const w = canWrite();
+  $("#preList").innerHTML = list.map(s=>`<div class="pre-row" data-id="${esc(s.id)}">
+    <span class="g">${esc(s.guia)}</span>
+    <span class="who">${esc(s.cliente?.nombre)}</span>
+    <span class="ruta paychip" style="background:var(--info-bg);color:var(--info)">${esc(ruta(s))}</span>
+    <span class="small muted num">${fmtDate(s.fecha)}${isLate(s)?' · <b style="color:var(--bad)">Atrasado</b>':""}</span>
+    <span class="small muted" style="flex:1;min-width:160px">Recoge: ${esc(s.dirRecogida||"—")}</span>
+    ${w?`<button class="btn sm primary" data-act="completar">Completar orden</button>`:""}
+    <a class="btn sm wa" href="${waLink(s.cliente?.celular, preMsg(s))}" target="_blank" rel="noopener">WhatsApp</a>
+    ${w?`<button class="btn sm ghost danger" data-act="cancel">Cancelar</button>`:""}
+  </div>`).join("");
+}
+$("#preList").addEventListener("click", e=>{
+  const row = e.target.closest(".pre-row"); if(!row) return;
+  const s = state.servicios.find(x=>x.id===row.dataset.id); if(!s) return;
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if(act==="completar") openCompletar(s);
+  if(act==="cancel") confirmCancel(s);
+});
+document.addEventListener("click", e=>{ if(e.target.closest("#kpiPre")){ showPre(); go("nuevo"); } });
+/* Día en que el servicio quedó terminado (entregado o cancelado) */
+function diaFin(s){
+  if(s.estado === "entregado") return dayOf(s.entregadoEn) || s.fecha;
+  if(s.estado === "cancelado"){
+    const ev = [...(s.historial||[])].reverse().find(h=>h.estado==="cancelado");
+    return ev ? dayOf(ev.at) : s.fecha;
+  }
+  return null;
+}
+/* En el tablero: los pendientes siguen visibles hasta terminarse;
+   los entregados y cancelados solo se ven el día en que se terminaron
+   y se ocultan solos al pasar la medianoche. */
 function enTablero(s, d){
-  if(s.fecha === d) return true;
-  if(s.fecha < d && !FIN.includes(s.estado)) return true;          // pendientes de días anteriores
-  if(s.estado === "entregado" && dayOf(s.entregadoEn) === d) return true;
-  return false;
+  if(s.estado === "pre_registro") return false;
+  if(FIN.includes(s.estado)) return diaFin(s) === d;
+  return s.fecha <= d;
 }
 function renderDash(){
   const d = $("#dashDate").value || today();
@@ -580,7 +648,7 @@ function renderDash(){
   const entregados = del.filter(s=>s.estado==="entregado");
   const cobrado = entregados.reduce((a,s)=>a+(+s.total||0),0);
   $("#kpis").innerHTML = `
-    <div class="kpi" style="cursor:default"><span class="l"><span class="dot" style="background:var(--sun)"></span>Pre-registros</span><span class="v num">${pre}</span></div>
+    <button class="kpi" id="kpiPre" title="Ver pre-registros por completar"><span class="l"><span class="dot" style="background:var(--sun)"></span>Pre-registros</span><span class="v num">${state.servicios.filter(s=>s.estado==="pre_registro").length}</span></button>
     <div class="kpi" style="cursor:default"><span class="l"><span class="dot" style="background:var(--info)"></span>En curso</span><span class="v num">${enCurso}</span></div>
     <div class="kpi" style="cursor:default${atras?";border-color:var(--bad)":""}"><span class="l" style="${atras?"color:var(--bad)":""}"><span class="dot" style="background:var(--bad)"></span>Atrasados</span><span class="v num" style="${atras?"color:var(--bad)":""}">${atras}</span></div>
     <div class="kpi" style="cursor:default"><span class="l"><span class="dot" style="background:var(--ok)"></span>Entregados</span><span class="v num">${entregados.length}</span></div>
@@ -588,7 +656,7 @@ function renderDash(){
   let list = del;
   if(q) list = list.filter(s=> [s.guia, s.cliente?.nombre, s.cliente?.celular, s.cliente?.cc, ruta(s), s.dirRecogida, s.dirEntrega, ...(s.items||[]).map(i=>i.descripcion)].join(" ").toLowerCase().includes(q));
   list = [...list].sort((a,b)=> (a.fecha.localeCompare(b.fecha)) || (a.num-b.num));
-  $("#board").innerHTML = ESTADOS.map(e=>{
+  $("#board").innerHTML = ESTADOS.filter(e=>e.k!=="pre_registro").map(e=>{
     const arr = list.filter(s=>s.estado===e.k);
     return `<section class="col" aria-label="${e.t}">
       <div class="col-h"><span class="dot" style="background:${e.c}"></span>${e.t}<span class="cnt num">${arr.length}</span></div>
@@ -609,8 +677,10 @@ function cardHTML(s){
     <span class="ruta">${esc(ruta(s))}</span>
     <div class="sub">${esc(desc)}</div>
     <div class="sub num">Fecha: ${fmtDate(s.fecha)} · Cel. ${esc(s.cliente?.celular)}</div>
+    <span class="paychip ${s.pagado?"ok":"due"}">${esc(pagoTxt(s))}</span>
     <div class="foot">
       <span class="tot num">${money(s.total)}</span>
+      ${w && !s.pagado && s.estado!=="cancelado" ? `<button class="btn sm" data-act="pagar" title="Registrar el pago">Cobrado</button>`:""}
       ${w && nxt ? `<button class="btn sm primary" data-act="next" title="Pasar a ${EST[nxt].t}">→ ${EST[nxt].t}</button>`:""}
     </div>
     <div class="foot">
@@ -647,7 +717,22 @@ $("#board").addEventListener("click", async e=>{
   if(act==="guia") openGuia(s);
   if(act==="cancel") confirmCancel(s);
   if(act==="completar") openCompletar(s);
+  if(act==="pagar") openPago(s);
 });
+function openPago(s){
+  modal(`<div class="sheet-h"><h3>Registrar pago ${esc(s.guia)}</h3><span class="spacer"></span><button class="btn sm ghost" data-close aria-label="Cerrar">✕</button></div>
+    <div class="sheet-b"><p style="margin:0">${esc(s.cliente?.nombre)} · <b class="num">${money(s.total)}</b></p>
+      <label class="f">Método de pago<select id="pgMetodo">${METODOS_PAGO.filter(m=>m!=="Contraentrega").map(m=>`<option ${m===s.metodoPago?"selected":""}>${m}</option>`).join("")}</select></label></div>
+    <div class="sheet-f"><span class="spacer"></span><button class="btn" data-close>Volver</button><button class="btn primary" id="pgOk">Marcar como pagado</button></div>`);
+  $("#pgOk").onclick = async ()=>{
+    const metodoPago = $("#pgMetodo").value; closeModal();
+    try{
+      const upd = await api(`/servicios/${encodeURIComponent(s.id)}/pago`, {method:"PATCH", body:{pagado:true, metodoPago}});
+      const i = state.servicios.findIndex(x=>x.id===upd.id); if(i>=0) state.servicios[i]=upd;
+      lastSig=""; renderAll(); toast(`${upd.guia}: pagado con ${metodoPago}`);
+    }catch(e){ toast(e.message); }
+  };
+}
 $("#board").addEventListener("change", e=>{
   if(e.target.dataset.act!=="estado") return;
   const s = state.servicios.find(x=>x.id===e.target.closest(".kcard").dataset.id);
@@ -709,6 +794,40 @@ function lookupCliente(){
   }
 }
 $("#fCel").addEventListener("input", lookupCliente);
+const norm = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+function acRender(){
+  const q = norm($("#fNom").value.trim()), box = $("#acList");
+  if(q.length < 2 || (clienteSel && norm(clienteSel.nombre)===q)){ box.hidden = true; $("#fNom").setAttribute("aria-expanded","false"); return; }
+  const hits = state.clientes.filter(c=>norm(c.nombre).includes(q)).sort((a,b)=>norm(a.nombre).indexOf(q)-norm(b.nombre).indexOf(q)).slice(0,8);
+  if(!hits.length){ box.hidden = true; $("#fNom").setAttribute("aria-expanded","false"); return; }
+  box.innerHTML = hits.map(c=>`<button type="button" role="option" data-cid="${esc(c.id)}"><b>${esc(c.nombre)}</b><small>${esc(c.id)} · Cel. ${esc(c.celular)} · C.C. ${esc(c.cc)}${c.direccion?` · ${esc(c.direccion)}`:""}</small></button>`).join("");
+  box.hidden = false; $("#fNom").setAttribute("aria-expanded","true");
+}
+function acPick(id){
+  const c = state.clientes.find(x=>x.id===id); if(!c) return;
+  $("#fCel").value = c.celular; $("#fNom").value = c.nombre; $("#fCC").value = c.cc;
+  if(c.direccion && !$("#fDirRec").value) $("#fDirRec").value = c.direccion;
+  clienteSel = null; lookupCliente();
+  $("#acList").hidden = true; $("#fNom").setAttribute("aria-expanded","false");
+  $("#fDirRec").focus();
+}
+$("#fNom").addEventListener("input", acRender);
+$("#fNom").addEventListener("focus", acRender);
+$("#fNom").addEventListener("keydown", e=>{
+  const box=$("#acList"); if(box.hidden) return;
+  if(e.key==="ArrowDown"){ e.preventDefault(); box.querySelector("button")?.focus(); }
+  if(e.key==="Enter"){ const f=box.querySelector("button"); if(f){ e.preventDefault(); acPick(f.dataset.cid); } }
+  if(e.key==="Escape"){ box.hidden = true; }
+});
+$("#acList").addEventListener("keydown", e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  if(e.key==="ArrowDown"){ e.preventDefault(); (b.nextElementSibling||b).focus(); }
+  if(e.key==="ArrowUp"){ e.preventDefault(); (b.previousElementSibling||$("#fNom")).focus(); }
+  if(e.key==="Escape"){ $("#acList").hidden = true; $("#fNom").focus(); }
+});
+$("#acList").addEventListener("mousedown", e=>e.preventDefault());
+$("#acList").addEventListener("click", e=>{ const b=e.target.closest("button[data-cid]"); if(b) acPick(b.dataset.cid); });
+document.addEventListener("click", e=>{ if(!e.target.closest(".ac-wrap")) $("#acList").hidden = true; });
 $("#fCC").addEventListener("input", e=>{ e.target.value = onlyDigits(e.target.value); });
 $("#resetForm").onclick = resetForm;
 $("#form").addEventListener("submit", async e=>{
@@ -757,6 +876,8 @@ function preMsg(s){
 }
 
 /* --- completar orden --- */
+$("#fMetodo").innerHTML = `<option value="">Selecciona…</option>` + METODOS_PAGO.map(m=>`<option>${m}</option>`).join("");
+$("#fMetodo").addEventListener("change", ()=>{ if($("#fMetodo").value==="Contraentrega") $("#fPagado").checked = false; });
 function openCompletar(s){
   completando = s;
   items = [blankItem()];
@@ -802,10 +923,12 @@ $("#ordForm").addEventListener("submit", async e=>{
   $("#ordErr").hidden = true;
   const clean = items.map(i=>({descripcion:i.descripcion.trim().slice(0,100), peso: Math.round(+i.peso||0), tamano:i.tamano.trim().slice(0,25), valor: Math.round(+i.valor||0)}));
   if(clean.some(i=>!i.descripcion||!i.tamano)) return err("Completa todos los datos de cada producto.");
+  const metodoPago = $("#fMetodo").value;
+  if(!metodoPago) return err("Elige el método de pago.");
   if(!$("#fTerminos").checked) return err("El cliente debe aceptar los términos y condiciones.");
   const btn=$("#ordBtn"); btn.disabled=true; btn.textContent="Generando…";
   try{
-    const sv = await api(`/servicios/${encodeURIComponent(completando.id)}/completar`, {method:"POST", body:{items:clean, aceptaTerminos:true}});
+    const sv = await api(`/servicios/${encodeURIComponent(completando.id)}/completar`, {method:"POST", body:{items:clean, aceptaTerminos:true, metodoPago, pagado:$("#fPagado").checked}});
     const i = state.servicios.findIndex(x=>x.id===sv.id);
     if(i>=0) state.servicios[i] = sv; else state.servicios.push(sv);
     showPre();
@@ -838,6 +961,7 @@ function guiaText(s){
     ``,
     `*Valor del servicio: ${money(s.total)}*`,
     `Estado: ${EST[s.estado].t}`,
+    `Pago: ${pagoTxt(s)}`,
     ``,
     `${EMPRESA.dir}`,
     `Tel. ${EMPRESA.tel} · ${EMPRESA.email}`,
@@ -866,6 +990,7 @@ function receiptHTML(s){
       ${s.dirEntrega?`<dt>Entrega en</dt><dd>${esc(s.dirEntrega)}</dd>`:""}
       ${s.recibeNombre||s.recibeCelular?`<dt>Recibe</dt><dd>${esc([s.recibeNombre,s.recibeCelular].filter(Boolean).join(" · "))}</dd>`:""}
       <dt>Estado</dt><dd>${EST[s.estado].t}</dd>
+      <dt>Pago</dt><dd>${esc(pagoTxt(s))}</dd>
     </dl>
     <div class="tbl-wrap"><table class="num"><thead><tr><th>#</th><th>Producto</th><th>Peso · Tamaño</th><th class="r">Valor</th></tr></thead><tbody>
       ${s.items.map((i,k)=>`<tr><td>${k+1}</td><td>${esc(i.descripcion)}</td><td>${i.peso} kg · ${esc(i.tamano)}</td><td class="r">${money(i.valor)}</td></tr>`).join("")}
@@ -971,12 +1096,38 @@ function renderClientes(){
   const stats = {};
   state.servicios.forEach(s=>{ const st = stats[s.clienteId] ||= {n:0,t:0,last:""}; st.n++; if(s.estado==="entregado") st.t+=+s.total||0; if(s.fecha>st.last) st.last=s.fecha; });
   let list = [...state.clientes].sort((a,b)=>(b.num||0)-(a.num||0));
-  if(q) list = list.filter(c=>[c.id,c.nombre,c.cc,c.celular].join(" ").toLowerCase().includes(q));
+  if(q) list = list.filter(c=>norm([c.id,c.nombre,c.cc,c.celular].join(" ")).includes(norm(q)));
   $("#cliTable").innerHTML = list.length ? `<table class="num"><thead><tr><th>N.º</th><th>Cliente</th><th>C.C.</th><th>Celular</th><th class="r">Servicios</th><th class="r">Pagado</th><th>Último</th><th></th></tr></thead><tbody>
-    ${list.map(c=>{ const st=stats[c.id]||{n:0,t:0,last:""}; return `<tr><td><b>${esc(c.id)}</b></td><td>${esc(c.nombre)}</td><td>${esc(c.cc)}</td><td>${esc(c.celular)}</td><td class="r">${st.n}</td><td class="r">${money(st.t)}</td><td>${fmtDate(st.last)||"—"}</td><td><button class="btn sm" data-cel="${esc(c.celular)}">Nuevo servicio</button></td></tr>`; }).join("")}
+    ${list.map(c=>{ const st=stats[c.id]||{n:0,t:0,last:""}; return `<tr><td><b>${esc(c.id)}</b></td><td>${esc(c.nombre)}</td><td>${esc(c.cc)}</td><td>${esc(c.celular)}</td><td class="r">${st.n}</td><td class="r">${money(st.t)}</td><td>${fmtDate(st.last)||"—"}</td><td class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-hist="${esc(c.id)}">Historial</button><button class="btn sm" data-cel="${esc(c.celular)}">Nuevo servicio</button></td></tr>`; }).join("")}
   </tbody></table>` : `<div class="empty"><h3>${q?"Sin resultados":"Aún no hay clientes"}</h3><p>Los clientes se crean automáticamente al registrar un servicio, con número consecutivo (C0001, C0002…).</p></div>`;
 }
 $("#cliSearch").addEventListener("input", renderClientes);
+$("#cliTable").addEventListener("click", e=>{ const h=e.target.closest("[data-hist]"); if(h) return openHistorial(h.dataset.hist); });
+async function openHistorial(cid){
+  const c = state.clientes.find(x=>x.id===cid); if(!c) return;
+  modal(`<div class="sheet-h"><h3>Historial de ${esc(c.nombre)}</h3><span class="spacer"></span><button class="btn sm ghost" data-close aria-label="Cerrar">✕</button></div><div class="sheet-b"><p class="muted">Cargando servicios…</p></div>`);
+  $("#modalRoot .sheet").classList.add("wide");
+  let list = [];
+  try{ list = await api(`/clientes/${encodeURIComponent(cid)}/servicios`); }
+  catch(e){ $("#modalRoot .sheet-b").innerHTML = `<p style="color:var(--bad)">${esc(e.message)}</p>`; return; }
+  if(!$("#modalRoot .sheet")) return;
+  list.sort((a,b)=> b.fecha.localeCompare(a.fecha) || (b.num-a.num));
+  const validos = list.filter(s=>!["cancelado","pre_registro"].includes(s.estado));
+  const total = validos.reduce((a,s)=>a+(+s.total||0),0);
+  const porCobrar = validos.filter(s=>!s.pagado).reduce((a,s)=>a+(+s.total||0),0);
+  $("#modalRoot .sheet-b").innerHTML = `
+    <div class="small muted">${esc(c.id)} · C.C. ${esc(c.cc)} · Cel. ${esc(c.celular)}${c.direccion?` · ${esc(c.direccion)}`:""}</div>
+    <div class="hist-sum num">
+      <div><span class="eyebrow">Servicios</span><b>${validos.length}</b></div>
+      <div><span class="eyebrow">Valor total</span><b>${money(total)}</b></div>
+      <div><span class="eyebrow">Por cobrar</span><b style="color:${porCobrar?"var(--warn)":"inherit"}">${money(porCobrar)}</b></div>
+      <div><span class="eyebrow">Último servicio</span><b style="font-size:16px">${list[0]?fmtDate(list[0].fecha):"—"}</b></div>
+    </div>
+    ${list.length ? `<div class="tbl-wrap"><table class="num hist"><thead><tr><th>Fecha</th><th class="r">Valor</th><th>Descripción</th><th>Guía</th><th>Ruta</th><th>Estado</th><th>Pago</th></tr></thead><tbody>
+      ${list.map(s=>`<tr><td><b>${fmtDate(s.fecha)}</b></td><td class="r"><b>${s.estado==="pre_registro"?"—":money(s.total)}</b></td><td class="desc">${esc((s.items||[]).map(i=>i.descripcion).join(", ")||"Pre-registro sin productos")}</td><td>${s.estado==="pre_registro"?esc(s.guia):`<button class="btn sm ghost" data-guia="${esc(s.id)}" style="padding:2px 6px">${esc(s.guia)}</button>`}</td><td>${esc(ruta(s))}</td><td><span class="pill s-${s.estado}">${EST[s.estado]?.t||s.estado}</span></td><td>${s.estado==="pre_registro"?"—":`<span class="paychip ${s.pagado?"ok":"due"}">${esc(pagoTxt(s))}</span>`}</td></tr>`).join("")}
+    </tbody></table></div>` : `<div class="empty"><h3>Sin servicios</h3><p>Este cliente aún no tiene servicios registrados.</p></div>`}`;
+  $("#modalRoot .sheet-b").addEventListener("click", e=>{ const g=e.target.closest("[data-guia]"); if(!g) return; const s=list.find(x=>x.id===g.dataset.guia); if(s) openGuia(s); });
+}
 $("#cliTable").addEventListener("click", e=>{ const b=e.target.closest("[data-cel]"); if(!b) return; resetForm(); $("#fCel").value=b.dataset.cel; lookupCliente(); go("nuevo"); $("#fRutaSel").focus(); });
 
 /* ---------------- Reporte diario ---------------- */
@@ -1027,8 +1178,20 @@ function renderReporte(){
   const r = state.reporte;
   $("#repStatus").textContent = r?.generado ? `Reporte generado el ${new Date(r.generado).toLocaleString("es-CO")}` : r ? "Valores guardados, reporte sin generar" : "Sin guardar";
 }
+function porMetodo(d){
+  const ent = state.servicios.filter(s=>s.estado==="entregado" && dayOf(s.entregadoEn)===d);
+  const g = {}; ent.forEach(s=>{ const k = s.metodoPago || "Sin método"; g[k] = (g[k]||0) + (+s.total||0); });
+  const porCobrar = state.servicios.filter(s=>!s.pagado && !["cancelado","pre_registro"].includes(s.estado) && s.fecha<=d).reduce((a,s)=>a+(+s.total||0),0);
+  return {g, porCobrar};
+}
 function renderBalance(){
   const a = repAuto($("#repDate").value), m = repManual();
+  const pm = porMetodo($("#repDate").value);
+  let box = $("#metodosBox");
+  if(!box){ box = document.createElement("div"); box.id="metodosBox"; box.className="metodos"; $("#balance").after(box); }
+  box.innerHTML = `<div class="eyebrow">Ingresos del día por método de pago</div>` +
+    (Object.keys(pm.g).length ? Object.entries(pm.g).map(([k,v])=>`<div class="r"><span>${esc(k)}</span><b class="num">${money(v)}</b></div>`).join("") : `<div class="small muted">Sin entregas este día.</div>`) +
+    `<div class="r" style="border-top:1px solid var(--line);padding-top:6px;color:var(--warn)"><span>Por cobrar (servicios sin pagar hasta este día)</span><b class="num">${money(pm.porCobrar)}</b></div>`;
   const egresos = m.gastos + m.sueldos + m.credito, neto = a.ingresos - egresos;
   $("#balance").innerHTML = `<div><div class="eyebrow">Ingresos − (gastos + sueldos + crédito carro)</div><div class="small muted num">${money(a.ingresos)} − ${money(egresos)}</div></div><div class="amt num ${neto<0?"neg":"pos"}">${money(neto)}</div>`;
 }
@@ -1113,7 +1276,18 @@ $("#myPass").addEventListener("submit", async e=>{
   catch(err){ toast(err.message); }
 });
 
-setInterval(()=>{ if(!$("#v-tablero").hidden) renderDash(); }, 60000);
+/* Cambio de día: si el tablero mostraba "hoy", pasa solo al nuevo día */
+let diaActual = today();
+setInterval(()=>{
+  const hoy = today();
+  if(hoy !== diaActual){
+    if($("#dashDate").value === diaActual) $("#dashDate").value = hoy;
+    if($("#repDate").value === diaActual) $("#repDate").value = hoy;
+    diaActual = hoy;
+    if(state.me.id) refresh().catch(()=>{});
+  }
+  if(!$("#v-tablero").hidden) renderDash();
+}, 60000);
 init();
 })();
 </script>

@@ -26,6 +26,7 @@ const pool = new Pool({ connectionString: DATABASE_URL, ssl: needsSsl ? { reject
 
 const ESTADOS = ["pre_registro", "programado", "recogido", "en_ruta", "entregado", "cancelado"];
 const CIUDADES = ["Acacias", "Villavicencio"];
+const METODOS_PAGO = ["Efectivo", "Nequi", "Daviplata", "Transferencia", "Tarjeta", "Contraentrega"];
 const pad = (n, w) => String(n).padStart(w, "0");
 const guiaDe = id => "EA-" + pad(id, 6);
 const clienteDe = id => "C" + pad(id, 4);
@@ -75,6 +76,10 @@ async function migrar() {
     ALTER TABLE servicios ADD COLUMN IF NOT EXISTS recibe_celular VARCHAR(15);
     ALTER TABLE servicios ADD COLUMN IF NOT EXISTS completado_en TIMESTAMPTZ;
     ALTER TABLE clientes ADD COLUMN IF NOT EXISTS direccion VARCHAR(120);
+    ALTER TABLE servicios ADD COLUMN IF NOT EXISTS metodo_pago VARCHAR(20);
+    ALTER TABLE servicios ADD COLUMN IF NOT EXISTS pagado BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE servicios ADD COLUMN IF NOT EXISTS pagado_en TIMESTAMPTZ;
+    CREATE INDEX IF NOT EXISTS servicios_cliente_idx ON servicios(cliente_id);
     ALTER TABLE servicios ADD COLUMN IF NOT EXISTS origen VARCHAR(30);
     ALTER TABLE servicios ADD COLUMN IF NOT EXISTS destino VARCHAR(30);
     ALTER TABLE servicios ADD COLUMN IF NOT EXISTS acepta_terminos BOOLEAN NOT NULL DEFAULT FALSE;
@@ -207,6 +212,7 @@ const SQL_SERVICIOS = `
          to_char(s.hora_entrega,'HH24:MI') AS hora_entrega,
          s.origen, s.destino, s.acepta_terminos,
          s.dir_recogida, s.dir_entrega, s.recibe_nombre, s.recibe_celular, s.completado_en,
+         s.metodo_pago, s.pagado, s.pagado_en,
          s.total, s.estado, s.motivo_cancelacion, s.historial, s.creado_en, s.entregado_en,
          c.id AS cliente_id, c.nombre, c.cc::text AS cc, c.celular,
          u.nombre AS creado_por_nombre,
@@ -223,6 +229,7 @@ const mapServicio = r => ({
   dirRecogida: r.dir_recogida || "", dirEntrega: r.dir_entrega || "",
   recibeNombre: r.recibe_nombre || "", recibeCelular: r.recibe_celular || "",
   completadoEn: r.completado_en,
+  metodoPago: r.metodo_pago || "", pagado: !!r.pagado, pagadoEn: r.pagado_en,
   clienteId: clienteDe(r.cliente_id),
   cliente: { nombre: r.nombre, cc: r.cc, celular: r.celular },
   fecha: r.fecha, horaRecogida: r.hora_recogida || "", horaEntrega: r.hora_entrega || "",
@@ -309,6 +316,11 @@ function leerItems(b, ruta) {
     origen: ruta.origen, destino: ruta.destino
   }));
 }
+function leerPago(b, requerido = true) {
+  const metodo = METODOS_PAGO.find(m => m === b.metodoPago);
+  if (!metodo && requerido) fail(400, "Elige el método de pago.");
+  return { metodo: metodo || null, pagado: b.pagado === true };
+}
 async function guardarItems(db, sid, items) {
   await db.query("DELETE FROM servicio_items WHERE servicio_id=$1", [sid]);
   for (const i of items) {
@@ -374,14 +386,16 @@ app.post("/api/servicios/:id/completar", auth, wrap(async (req, res) => {
   if (rows[0].estado !== "pre_registro") fail(409, "Este servicio ya fue completado.");
   const items = leerItems(b, { origen: rows[0].origen, destino: rows[0].destino });
   const total = items.reduce((a, i) => a + i.valor, 0);
+  const pago = leerPago(b);
   const fecha = b.fecha ? fechaOk(b.fecha, "La fecha del servicio") : null;
   const evento = { estado: "programado", at: new Date().toISOString(), por: req.user.nombre };
   await enTransaccion(async db => {
     await guardarItems(db, id, items);
     await db.query(
       `UPDATE servicios SET estado='programado', total=$2, acepta_terminos=TRUE, completado_en=now(),
-         fecha = COALESCE($3::date, fecha), historial = historial || $4::jsonb
-       WHERE id=$1`, [id, total, fecha, JSON.stringify([evento])]);
+         fecha = COALESCE($3::date, fecha), historial = historial || $4::jsonb,
+         metodo_pago=$5, pagado=$6::boolean, pagado_en = CASE WHEN $6::boolean THEN now() END
+       WHERE id=$1`, [id, total, fecha, JSON.stringify([evento]), pago.metodo, pago.pagado]);
   });
   res.json(await servicioPorId(id));
 }));
@@ -397,14 +411,15 @@ app.post("/api/servicios", auth, wrap(async (req, res) => {
   if (b.aceptaTerminos !== true) fail(400, "El cliente debe aceptar los términos y condiciones.");
   const items = leerItems(b, ruta);
   const total = items.reduce((a, i) => a + i.valor, 0);
+  const pago = leerPago(b, false);
   const sid = await enTransaccion(async db => {
     const clienteId = await guardarCliente(db, { nombre, cc, celular });
     const historial = [{ estado: "programado", at: new Date().toISOString(), por: req.user.nombre }];
     const sv = await db.query(
-      `INSERT INTO servicios (cliente_id, fecha, total, historial, creado_por, origen, destino, dir_recogida, dir_entrega, acepta_terminos, completado_en)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,TRUE,now()) RETURNING id`,
+      `INSERT INTO servicios (cliente_id, fecha, total, historial, creado_por, origen, destino, dir_recogida, dir_entrega, acepta_terminos, completado_en, metodo_pago, pagado, pagado_en)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,TRUE,now(),$10,$11::boolean, CASE WHEN $11::boolean THEN now() END) RETURNING id`,
       [clienteId, fecha, total, JSON.stringify(historial), req.user.id, ruta.origen, ruta.destino,
-       txt(b.dirRecogida, 120, "La dirección de recogida", false) || null, txt(b.dirEntrega, 120, "La dirección de entrega", false) || null]);
+       txt(b.dirRecogida, 120, "La dirección de recogida", false) || null, txt(b.dirEntrega, 120, "La dirección de entrega", false) || null, pago.metodo, pago.pagado]);
     await guardarItems(db, sv.rows[0].id, items);
     return sv.rows[0].id;
   });
@@ -429,6 +444,35 @@ app.patch("/api/servicios/:guia/estado", auth, wrap(async (req, res) => {
        motivo_cancelacion = CASE WHEN $2::varchar = 'cancelado' THEN $4::varchar ELSE motivo_cancelacion END
      WHERE id = $1`, [id, estado, JSON.stringify([evento]), motivo]);
   res.json(await servicioPorId(id));
+}));
+
+/* --- pago: cambiar método o marcar pagado --- */
+app.patch("/api/servicios/:id/pago", auth, wrap(async (req, res) => {
+  const id = idDeGuia(req.params.id);
+  if (!id) fail(404, "Servicio no encontrado.");
+  const b = req.body || {};
+  const metodo = b.metodoPago === undefined ? undefined : METODOS_PAGO.find(m => m === b.metodoPago);
+  if (b.metodoPago !== undefined && !metodo) fail(400, "Método de pago no válido.");
+  if (typeof b.pagado !== "boolean" && metodo === undefined) fail(400, "No hay cambios.");
+  const pagado = typeof b.pagado === "boolean" ? b.pagado : null;
+  const evento = { pago: pagado === null ? "cambio de método" : (pagado ? "pagado" : "pendiente"), metodo: metodo || undefined, at: new Date().toISOString(), por: req.user.nombre };
+  const { rowCount } = await pool.query(
+    `UPDATE servicios SET
+       metodo_pago = COALESCE($2, metodo_pago),
+       pagado = COALESCE($3::boolean, pagado),
+       pagado_en = CASE WHEN $3::boolean IS TRUE THEN now() WHEN $3::boolean IS FALSE THEN NULL ELSE pagado_en END,
+       historial = historial || $4::jsonb
+     WHERE id=$1 AND estado <> 'pre_registro'`, [id, metodo || null, pagado, JSON.stringify([evento])]);
+  if (!rowCount) fail(404, "Servicio no encontrado o aún es pre-registro.");
+  res.json(await servicioPorId(id));
+}));
+
+/* --- historial completo de un cliente --- */
+app.get("/api/clientes/:id/servicios", auth, wrap(async (req, res) => {
+  const m = /^C?(\d{1,9})$/.exec(String(req.params.id || ""));
+  if (!m) fail(404, "Cliente no encontrado.");
+  const { rows } = await pool.query(SQL_SERVICIOS + " WHERE s.cliente_id=$1 ORDER BY s.fecha DESC, s.id DESC LIMIT 2000", [Number(m[1])]);
+  res.json(rows.map(mapServicio));
 }));
 
 /* --- reporte diario (solo admin) --- */
