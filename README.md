@@ -1,77 +1,125 @@
-# Encomiendas Acacias
+# Proyecto 1: Docker con dos contenedores comunicados
 
-App web de logística: servicios con guía y recibo para WhatsApp, tablero por hora de entrega, clientes, reporte diario y usuarios (administrador y colaborador).
+![CI](https://github.com/BryanEspinosaPo/docker-contenedores/actions/workflows/docker-build.yml/badge.svg)
 
-**Tecnología:** Node.js 18+ · Express · PostgreSQL · HTML/CSS/JavaScript
+API en **Flask (Python)** que guarda y lee datos en una base de datos **PostgreSQL**.
+Ambos servicios corren en contenedores distintos, orquestados con Docker Compose.
+
+## Arquitectura
 
 ```
-encomiendas-railway/
-├── server.js          ← API, inicio de sesión y creación automática de tablas
-├── package.json
-├── .env.example       ← variables de entorno de ejemplo
-└── public/
-    └── index.html     ← la aplicación (interfaz)
+Cliente (curl / navegador)
+        |  http://localhost:5000  (o el puerto definido en API_PORT)
+        v
++------------------+     red_proyecto      +-------------------+
+|  api (Flask)     | --------------------> |  db (PostgreSQL)  |
+|  puerto 5000     |   host = "db"         |  puerto 5432      |
++------------------+  (nombre del servicio)+---------+---------+
+                                                     |
+                                              volumen datos_postgres
 ```
 
-## Desplegar en Railway
+La API se conecta a la base de datos usando el **nombre del servicio** (`db`),
+no `localhost` ni una IP fija. Docker Compose crea un DNS interno en la red
+`red_proyecto` que traduce `db` a la IP del contenedor de la base de datos.
+Dentro del contenedor de la API, `localhost` sería el propio contenedor, por eso no funcionaría.
 
-1. **Sube el proyecto a GitHub.** Crea un repositorio y sube esta carpeta (el `.gitignore` ya excluye `node_modules` y `.env`).
-2. **Crea el proyecto en Railway:** *New Project → Deploy from GitHub repo* y elige el repositorio.
-3. **Agrega la base de datos:** dentro del proyecto, *+ Create → Database → PostgreSQL*.
-4. **Configura las variables** en el servicio de la app (pestaña *Variables*):
+## Estructura
 
-   | Variable | Valor |
-   |---|---|
-   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
-   | `JWT_SECRET` | un texto largo y aleatorio (por ejemplo 40 letras y números) |
-   | `ADMIN_USUARIO` | `admin` (o el que quieras) |
-   | `ADMIN_PASSWORD` | la contraseña del primer administrador |
-   | `ADMIN_NOMBRE` | tu nombre |
-   | `NODE_ENV` | `production` |
+```
+.
+├── api/                  # Servicio 1: API Flask
+│   ├── Dockerfile
+│   ├── app.py
+│   ├── requirements.txt
+│   └── .dockerignore
+├── .github/workflows/    # CI con GitHub Actions
+│   └── docker-build.yml
+├── docs/                 # Documento de evidencias (PDF)
+├── docker-compose.yml    # Servicio 2 (db) + red + volumen
+├── .env.example          # Plantilla de variables (sin secretos reales)
+├── .gitignore
+└── README.md
+```
 
-5. **Publica la URL:** en *Settings → Networking* pulsa *Generate Domain*. Queda algo como `encomiendas-acacias.up.railway.app`.
-6. Abre la URL e ingresa con `ADMIN_USUARIO` / `ADMIN_PASSWORD`. Las tablas se crean solas al primer arranque.
-7. En **Usuarios** crea las cuentas de tus colaboradores.
+## Requisitos
 
-> `ADMIN_*` solo se usa la primera vez (cuando no hay usuarios). Después cambia tu contraseña desde **Usuarios → Cambiar mi contraseña**.
+- Docker Desktop (con Docker Compose v2+) abierto y en estado "Engine running"
+- Git
 
-Alternativa sin GitHub: instala la CLI (`npm i -g @railway/cli`), y en esta carpeta ejecuta `railway login`, `railway init` y `railway up`.
+## Cómo levantar los contenedores
 
-## Probar en tu computador
+1. Clonar el repositorio:
+   ```bash
+   git clone https://github.com/BryanEspinosaPo/docker-contenedores.git
+   cd docker-contenedores
+   ```
+2. Crear el archivo de variables de entorno (no se sube al repo):
+   ```bash
+   # Linux / Mac
+   cp .env.example .env
+   # Windows (PowerShell / CMD)
+   copy .env.example .env
+   ```
+   Edita `.env` y cambia `POSTGRES_PASSWORD`.
+3. Construir y levantar todo:
+   ```bash
+   docker compose up -d --build
+   docker ps
+   ```
+
+> **Mac:** el Receptor AirPlay usa el puerto 5000. Pon `API_PORT=5001` en tu `.env`
+> y usa `http://localhost:5001` en las pruebas (o desactiva el Receptor AirPlay).
+
+## Probar la comunicación entre contenedores
 
 ```bash
-npm install
-cp .env.example .env      # y edita los valores
-# carga las variables y arranca (Mac/Linux):
-export $(grep -v '^#' .env | xargs) && npm start
+# 1. La API resuelve la BD por NOMBRE DE SERVICIO (DNS interno de Docker)
+docker compose exec api python -c "import socket; print('db ->', socket.gethostbyname('db'))"
+
+# 2. Salud: la API consulta la BD
+curl http://localhost:5000/health
+
+# 3. Ida: la API ESCRIBE un dato en la BD
+curl -X POST http://localhost:5000/notas -H "Content-Type: application/json" -d '{"texto":"hola desde docker"}'
+
+# 4. Vuelta: la API LEE el dato desde la BD
+curl http://localhost:5000/notas
+
+# 5. Confirmar directamente en PostgreSQL
+docker compose exec db psql -U app_user -d notasdb -c "SELECT * FROM notas;"
+
+# 6. Persistencia: el dato sobrevive al reinicio gracias al volumen
+docker compose down
+docker compose up -d
+curl http://localhost:5000/notas
 ```
 
-Abre http://localhost:3000
+> **Windows PowerShell:** usa `curl.exe` en lugar de `curl` y en el POST escribe
+> `-d "{\"texto\":\"hola desde docker\"}"`.
 
-## Base de datos
+## Comandos útiles para las evidencias
 
-| Tabla | Contenido |
-|---|---|
-| `usuarios` | id, usuario, nombre, contraseña (cifrada con bcrypt), rol (`admin` / `colaborador`), activo |
-| `clientes` | id autoincremental (se muestra C0001), nombre VARCHAR(25), cc BIGINT, celular (único) |
-| `servicios` | id autoincremental (guía EA-000001), cliente, fecha, hora recogida, hora entrega, total, estado, historial |
-| `servicio_items` | descripción VARCHAR(100), peso INT, tamaño VARCHAR(25), valor, origen, destino |
-| `reportes` | un registro por día: gastos, sueldos, crédito carro, notas, totales automáticos y balance |
+```bash
+docker compose build
+docker compose up -d
+docker ps
+docker network ls
+docker network inspect docker-contenedores_red_proyecto   # verifica el nombre exacto con "docker network ls"
+docker compose logs api
+docker compose down        # detener (conserva el volumen)
+docker compose down -v     # detener y borrar datos
+```
 
-La C.C. se guarda como `BIGINT` porque las cédulas de 10 dígitos no caben en `INT`.
+## Buenas prácticas aplicadas
 
-## Permisos
-
-- **Administrador:** todo, más el reporte diario y la gestión de usuarios.
-- **Colaborador:** registra servicios y clientes, cambia estados (incluido Cancelado) y envía guías por WhatsApp.
-- Un usuario desactivado no puede entrar y su sesión abierta se cierra en la siguiente acción.
-
-## WhatsApp
-
-- **En celular:** "Enviar imagen por WhatsApp" abre el menú de compartir del teléfono con la imagen del recibo. Eliges WhatsApp y el contacto.
-- **En computador:** la imagen se copia y se descarga, y se abre el chat del cliente para pegarla (Ctrl+V).
-- Para enviar mensajes de forma 100 % automática se necesita la API de WhatsApp Business (servicio de pago de Meta).
-
-## Respaldo
-
-En Railway, el servicio PostgreSQL tiene la pestaña *Backups*. Actívala para no perder información.
+- Imágenes base oficiales con versión fija (`python:3.12.7-slim`, `postgres:16.4-alpine`).
+- La API corre con un usuario sin privilegios (no root).
+- Credenciales en `.env` (ignorado por Git); se incluye `.env.example`. Ningún secreto en el código.
+- Puerto de la API configurable con `API_PORT`.
+- `.dockerignore` para no copiar archivos innecesarios a la imagen.
+- Volumen `datos_postgres` para persistir los datos.
+- La base de datos no expone puertos al host: solo es accesible dentro de la red.
+- `healthcheck` + `depends_on` para que la API espere a que la BD esté lista.
+- Red propia (`red_proyecto`) y comunicación por nombre de servicio.
+- CI: GitHub Actions construye las imágenes y prueba la comunicación en cada push y pull request.
