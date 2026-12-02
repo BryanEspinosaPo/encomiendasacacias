@@ -448,7 +448,7 @@ td.r,th.r{text-align:right}
 const EMPRESA = {
   nombre: "Encomiendas Acacias",
   dir: "Calle 17A # 45-16, Llano Verde 3, Mz P Casa 6",
-  nit: "79.123.755-8",
+  nit: "Nit: 79.123.755-8",
   tel: "321 203 0992",
   email: "encomiendas.acacias2021@gmail.com"
 };
@@ -979,7 +979,7 @@ function estadoMsg(s){
 }
 function receiptHTML(s){
   return `<div class="receipt">
-    <div class="rh"><img src="${LOGO}" alt=""><div class="co"><b>${EMPRESA.nombre}</b><br>${EMPRESA.nit}</br><br>${EMPRESA.dir}<br>Tel. ${EMPRESA.tel}<br>${EMPRESA.email}</div></div>
+    <div class="rh"><img src="${LOGO}" alt=""><div class="co"><b>${EMPRESA.nombre}</b><br>${EMPRESA.nit}<br><br>${EMPRESA.dir}<br>Tel. ${EMPRESA.tel}<br>${EMPRESA.email}</div></div>
     <div class="gn"><span>Guía de transporte</span><span class="g num">${esc(s.guia)}</span></div>
     <dl class="num">
       <dt>Cliente</dt><dd>${esc(s.cliente.nombre)} · N.º ${esc(s.clienteId)}</dd>
