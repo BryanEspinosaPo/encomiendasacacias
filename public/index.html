@@ -979,7 +979,7 @@ function estadoMsg(s){
 }
 function receiptHTML(s){
   return `<div class="receipt">
-    <div class="rh"><img src="${LOGO}" alt=""><div class="co"><b>${EMPRESA.nombre}</b><b>${EMPRESA.nit}</b><br>${EMPRESA.dir}<br>Tel. ${EMPRESA.tel}<br>${EMPRESA.email}</div></div>
+    <div class="rh"><img src="${LOGO}" alt=""><div class="co"><b>${EMPRESA.nombre}</b><br>${EMPRESA.nit}</br><br>${EMPRESA.dir}<br>Tel. ${EMPRESA.tel}<br>${EMPRESA.email}</div></div>
     <div class="gn"><span>Guía de transporte</span><span class="g num">${esc(s.guia)}</span></div>
     <dl class="num">
       <dt>Cliente</dt><dd>${esc(s.cliente.nombre)} · N.º ${esc(s.clienteId)}</dd>
